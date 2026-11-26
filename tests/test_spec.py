@@ -246,8 +246,11 @@ class TestReadme(unittest.TestCase):
     def readme(self):
         return open(os.path.join(ROOT, "README.md")).read()
 
-    def test_R12_line_one(self):
-        self.assertTrue(self.readme().splitlines()[0].startswith("Proves: "))
+    def test_R12_proves_line(self):
+        lines = self.readme().splitlines()
+        self.assertEqual(lines[0], "# slo-burn-alert")
+        self.assertEqual(lines[1], "")
+        self.assertTrue(lines[2].startswith("Proves: "))
 
     def test_R12_results_block_equals_verify_output(self):
         _, out = verify_once()
