@@ -26,10 +26,11 @@ Audience: reviewers who want a runnable check of the published alerting pattern,
 - R6 short_blip: no rule fires at any minute; the 5m burn peaks at or above 14.4 while the 1h burn peaks below 14.4.
 - R7 recovery: the fast rule clears within 6 minutes of outage end, at a minute where the 1h burn is still at or above 14.4; no page rule is firing at the end of the series.
 - R8 llm_agent_tools: tool-call failures count as bad events; the medium rule fires within 330 minutes of onset and the fast rule never fires.
-- R9 `/usr/bin/python3 -I verify.py` is the one command. It exits 0 and its last line is `VERIFY 7/7`; it exits 1 when any check misses.
-- R10 Mutation check: the unmodified copy passes every scenario; each of 5 mutants (long-window only, short-window only, fast burn 144, fast burn 1.44, slow burn 10) fails the scenario named for it. Each mutant edit must change the source (no-op edit fails the check).
-- R11 Hostile inputs: empty series, series shorter than every window, zero-traffic minutes, and bad greater than total are handled (no firing and no crash for the first three; ValueError for the last).
+- R9 `/usr/bin/python3 -I verify.py` is the one command. It exits 0 and its last line is `VERIFY 8/8`; it exits 1 when any check misses.
+- R10 Mutation check: the unmodified copy passes every scenario; each of 11 mutants (long-window only, short-window only, fast burn 144, fast burn 1.44, slow burn 10, no warm-up check, swapped burn constants, slow rule as page, swapped window pair, integer check off, budget check off) fails the check named for it. Each mutant edit must change the source (no-op edit fails the check). A mutant the engine rejects with an error counts as failing every check.
+- R11 Hostile inputs, each by a stated rule: an empty series, a series shorter than every window, all-zero traffic, a total loss of traffic after healthy traffic, and a (0, 0) gap minute give no crash; zero traffic has burn 0, so a total loss of traffic never fires (stated limit). Counts that are not plain integers (NaN, infinity, bool, float), negative counts, bad greater than total, and timestamped tuples raise ValueError, including a single NaN minute before an outage. An SLO of 100 percent, 0 percent or above 100 percent raises ValueError. A rule with a window below 1, short longer than long, or a burn constant that is NaN, zero or negative raises ValueError. List order is the time axis; there are no timestamps, so out-of-order samples cannot be detected.
 - R12 README line 1 starts with `Proves: `; its Results block equals the output of `verify.py` and its scenario table equals `python3 evaluate.py --table`; it says once that the data is synthetic.
+- R13 Seed robustness: with the 20 seeds after the shipped one, every scenario check passes (20/20), and the README states the count and the observed range for the two thin margins (llm_agent_tools bound 321 against 330, short_blip 1h peak 13.2 against 14.4).
 
 ## Out of scope
 
@@ -42,7 +43,9 @@ Steelman (strongest case this proves nothing):
 - Detection bounds are set from the analytic expectation plus margin, so they can hide a slow rule.
 - A synthetic series has no diurnal traffic, so low-traffic noise is not tested.
 
+What an SRE would say this does not prove: it shows that a few dozen lines of arithmetic implement the published rule table on five series the same author wrote, and that eleven edits to that arithmetic are noticed. It does not show that 14.4, 6 and 1 are the right constants for any service, that the windows suit a service with daily traffic cycles or sparse traffic (where one failed request can cross a threshold), or that a page would reach a human, since there is no routing, deduplication or inhibition. Per-minute integer counts hide the real work of collecting them: scrape gaps, counter resets, late data and clock skew all arrive before this code and are out of reach of it. A total loss of traffic is silent by the stated zero-traffic rule, so an absence alert is still needed. The seed range (20/20, and 100/100 on a wider run) shows the thin margins are not a one-seed accident, but all seeds share one generator and one traffic shape, so it says nothing about other shapes. The mutation count is a floor on test strength, not a measure of it: an equivalent edit, such as swapping which window is called long in the AND, cannot be killed because it changes nothing.
+
 Pre-mortem (how it fails in front of a screener):
-- A reviewer changes a constant and sees a scenario still pass: the mutants cover only the five listed edits.
+- A reviewer changes a constant or condition outside the eleven listed edits and the checks still pass: the README lists exactly which edits are covered and says other edits are not checked.
 - A reviewer reads "short blip suppressed by the short window" and finds the long window did the suppression: the README states which window does what, and the recovery scenario is the one that exercises the short window.
-- A reviewer asks for real incident data: the README says the data is synthetic and lists this as a limit.
+- A reviewer asks for real incident data or a seed that breaks a margin: the README says the data is synthetic, gives the seed counts, and says a seed far outside the range could miss the 330 minute bound.

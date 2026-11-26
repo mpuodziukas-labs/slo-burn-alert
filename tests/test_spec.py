@@ -108,7 +108,7 @@ class TestVerify(unittest.TestCase):
     def test_R9_verify_green(self):
         rc, out = verify_once()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 7/7")
+        self.assertEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 8/8")
 
     def test_R9_verify_exits_1_on_miss(self):
         d = os.path.join(ROOT, ".tmp", "miss")
@@ -121,7 +121,7 @@ class TestVerify(unittest.TestCase):
             f.write(bad)
         rc, out = run_verify({"SLO_ENGINE": path})
         self.assertEqual(rc, 1, out)
-        self.assertNotEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 7/7")
+        self.assertNotEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 8/8")
 
 
 class TestMutants(unittest.TestCase):
@@ -133,8 +133,8 @@ class TestMutants(unittest.TestCase):
     def test_R10_control_passes(self):
         self.assertTrue(self.report.control_ok)
 
-    def test_R10_five_mutants_all_killed_by_named_scenario(self):
-        self.assertEqual(len(self.report.mutants), 5)
+    def test_R10_eleven_mutants_all_killed_by_named_scenario(self):
+        self.assertEqual(len(self.report.mutants), 11)
         for m in self.report.mutants:
             self.assertTrue(m.killed, (m.name, m.failing))
             self.assertIn(m.expected, m.failing, m.name)
@@ -173,6 +173,73 @@ class TestHostile(unittest.TestCase):
     def test_R11_full_outage_in_full_window_fires(self):
         series = [(100, 100)] * 60
         self.assertTrue(slo_burn.evaluate(series)["fast"][-1])
+
+    def test_R11_non_finite_and_non_int_counts_raise(self):
+        nan, inf = float("nan"), float("inf")
+        for series in ([(100, nan)], [(nan, 0)], [(inf, inf)], [(True, False)], [(1.5, 1)],
+                       [(0, 100, 100)], [(-1, 0)], [(10, -1)]):
+            with self.assertRaises(ValueError, msg=repr(series)):
+                slo_burn.evaluate(series)
+
+    def test_R11_nan_minute_cannot_hide_an_outage(self):
+        series = [(100, 0)] * 4320 + [(float("nan"), float("nan"))] + [(100, 100)] * 60
+        with self.assertRaises(ValueError):
+            slo_burn.evaluate(series)
+
+    def test_R11_total_traffic_loss_is_quiet_by_rule(self):
+        series = [(100, 0)] * 4320 + [(0, 0)] * 120
+        self.assertFalse(any(any(v) for v in slo_burn.evaluate(series).values()))
+
+    def test_R11_gap_minute_is_a_zero_minute(self):
+        series = [(100, 100)] * 60
+        series[30] = (0, 0)
+        self.assertTrue(slo_burn.evaluate(series)["fast"][-1])
+
+    def test_R11_slo_without_a_budget_raises(self):
+        saved = (slo_burn.SLO, slo_burn.BUDGET)
+        try:
+            for slo in (1.0, 0.0, 1.5):
+                slo_burn.SLO, slo_burn.BUDGET = slo, 1 - slo
+                with self.assertRaises(ValueError, msg=str(slo)):
+                    slo_burn.evaluate([])
+                with self.assertRaises(ValueError, msg=str(slo)):
+                    slo_burn.window_burn(0, 0)
+        finally:
+            slo_burn.SLO, slo_burn.BUDGET = saved
+
+    def test_R11_bad_rules_raise(self):
+        series = [(100, 100)] * 100
+        nan = float("nan")
+        for rule in (slo_burn.Rule("x", 0, 0, 1.0, "page"), slo_burn.Rule("x", 5, 60, 1.0, "page"),
+                     slo_burn.Rule("x", 60, 5, nan, "page"), slo_burn.Rule("x", 60, 5, 0.0, "page")):
+            with self.assertRaises(ValueError, msg=repr(rule)):
+                slo_burn.evaluate(series, (rule,))
+
+    def test_R11_hostile_check_is_red_on_the_pre_fix_rules(self):
+        # a stub that accepts everything must fail the hostile check (non-vacuous)
+        src = open(os.path.join(ROOT, "slo_burn.py")).read()
+        loose = mutants.apply_edit(mutants.apply_edit(src, "if type(v) is not int:", "if False:"),
+                                   "if not 0 < BUDGET < 1:", "if False:")
+        d = os.path.join(ROOT, ".tmp", "loose")
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, "slo_burn.py")
+        with open(path, "w") as f:
+            f.write(loose)
+        mod = evaluate.load_module(path, "loose_engine")
+        failing = [label for label, ok in evaluate.hostile_checks(mod) if not ok]
+        self.assertIn("rejects_nan_bad", failing)
+        self.assertIn("rejects_slo_1.0", failing)
+
+
+class TestSeedRobustness(unittest.TestCase):
+    def test_R13_twenty_other_seeds_pass_every_check(self):
+        failed = []
+        for k in range(1, 21):
+            data = scenarios.generate(scenarios.SEED + k)
+            for r in evaluate.run_checks(slo_burn, data):
+                if not r.ok:
+                    failed.append((scenarios.SEED + k, r.name))
+        self.assertEqual(failed, [])
 
 
 class TestReadme(unittest.TestCase):

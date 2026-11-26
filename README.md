@@ -15,7 +15,7 @@ python3 -I verify.py
 python3 tests/test_spec.py
 ```
 
-`verify.py` runs the five scenarios, a generator determinism check and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.9 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
+`verify.py` runs the five scenarios, a hostile-input check, a generator determinism check and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.9 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
 
 ## Rules
 
@@ -49,6 +49,7 @@ Budget consumed in the table is the bad events from onset to the end of the inci
 | short_blip | 0 alert minutes, 5m burn peak >= 14.4, 1h burn peak < 14.4 | 0 alert minutes, 5m peak 147.3, 1h peak 13.2 | PASS | 1.8% |
 | recovery | fast page clears within 6 min of outage end while 1h burn >= 14.4, no page at end | cleared +4 min after end, 1h burn then 249.3, pages at end 0 | PASS | 34.9% |
 | llm_agent_tools | medium page within 330 min, 0 fast page minutes | medium page at +321 min, 0 fast page minutes | PASS | 7.7% |
+| hostile_inputs | 23 hostile-input rules hold (loud ValueError or stated quiet rule) | 23/23 hold | PASS | n/a |
 
 - fast_outage: 30 minutes at 50 percent errors after 3 days of baseline.
 - slow_leak: 3 days at 0.3 percent errors (burn 3), below the page constants.
@@ -64,6 +65,7 @@ PASS slow_leak: expected ticket within 1440 min, 0 page minutes; actual ticket a
 PASS short_blip: expected 0 alert minutes, 5m burn peak >= 14.4, 1h burn peak < 14.4; actual 0 alert minutes, 5m peak 147.3, 1h peak 13.2; budget consumed 1.8%
 PASS recovery: expected fast page clears within 6 min of outage end while 1h burn >= 14.4, no page at end; actual cleared +4 min after end, 1h burn then 249.3, pages at end 0; budget consumed 34.9%
 PASS llm_agent_tools: expected medium page within 330 min, 0 fast page minutes; actual medium page at +321 min, 0 fast page minutes; budget consumed 7.7%
+PASS hostile_inputs: expected 23 hostile-input rules hold (loud ValueError or stated quiet rule); actual 23/23 hold
 PASS generator_determinism: expected same seed identical, other seed differs; actual same seed identical=True, other seed differs=True
 control copy: passes all scenarios
 mutant long_window_only: KILLED (must fail recovery; failed recovery)
@@ -71,8 +73,14 @@ mutant short_window_only: KILLED (must fail short_blip; failed slow_leak,short_b
 mutant fast_burn_144: KILLED (must fail fast_outage; failed fast_outage)
 mutant fast_burn_1_44: KILLED (must fail short_blip; failed slow_leak,short_blip,llm_agent_tools)
 mutant slow_burn_10: KILLED (must fail slow_leak; failed slow_leak)
-mutants killed 5/5
-VERIFY 7/7
+mutant no_warmup_check: KILLED (must fail hostile_inputs; failed hostile_inputs)
+mutant swap_burn_constants: KILLED (must fail short_blip; failed short_blip,llm_agent_tools)
+mutant slow_action_page: KILLED (must fail slow_leak; failed slow_leak,recovery)
+mutant swap_window_pair: KILLED (must fail hostile_inputs; failed fast_outage,slow_leak,short_blip,recovery,llm_agent_tools,hostile_inputs,error:ValueError)
+mutant int_check_off: KILLED (must fail hostile_inputs; failed hostile_inputs)
+mutant budget_check_off: KILLED (must fail hostile_inputs; failed hostile_inputs)
+mutants killed 11/11
+VERIFY 8/8
 ```
 
 A test fails when this block or the scenario table differs from the program output.
@@ -80,7 +88,8 @@ A test fails when this block or the scenario table differs from the program outp
 ## Limitations
 
 - The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
-- The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed.
-- The mutation check covers five edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10. Other edits are not checked.
+- The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min), short_blip 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
+- The mutation check covers eleven edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10, no warm-up check, swapped burn constants, slow rule as a page, swapped window pair, integer check off, budget check off. Other edits are not checked. The swapped window pair is rejected by the rule check at load; with that check removed it is still caught by the cold-start rule.
+- Input rules: counts must be plain integers with 0 <= bad <= total, otherwise ValueError (NaN, infinity, booleans, floats, negatives, bad above total, timestamped tuples). The list order is the time axis and there are no timestamps, so a missing minute has to be supplied as (0, 0) and out-of-order samples cannot be detected. A window with zero traffic has burn 0, so a total loss of traffic never fires; this is a ratio rule and needs a separate absence alert. An SLO of 100 percent or 0 percent raises ValueError because there is no error budget to burn.
 - The short blip is suppressed by the long window. The short window is what clears an alert after recovery, and the recovery scenario is the one that tests it.
 - Window lengths are in minutes and the SLO window is fixed at 30 days. There is no notification routing, ticket creation or metrics backend.

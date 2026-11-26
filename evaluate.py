@@ -49,9 +49,86 @@ def _show(v):
     return "none" if v is None else str(v)
 
 
+CHECK_NAMES = ("fast_outage", "slow_leak", "short_blip", "recovery", "llm_agent_tools",
+               "hostile_inputs")
+NAN = float("nan")
+INF = float("inf")
+
+
+def _raises_value_error(fn):
+    try:
+        fn()
+    except ValueError:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+def _quiet(engine, series):
+    return not any(any(v) for v in engine.evaluate(series).values())
+
+
+def hostile_checks(engine):
+    """(label, ok) per hostile-input rule. Every rejection must be a ValueError, never silence."""
+    ev = engine.evaluate
+    out = []
+
+    def add(label, ok):
+        out.append((label, bool(ok)))
+
+    def attempt(label, fn):
+        try:
+            add(label, fn())
+        except Exception:
+            add(label, False)
+
+    attempt("empty", lambda: ev([]) and all(v == [] for v in ev([]).values()))
+    attempt("zero_traffic_quiet", lambda: _quiet(engine, [(0, 0)] * 5000))
+    attempt("total_traffic_loss_quiet", lambda: _quiet(engine, [(100, 0)] * 4320 + [(0, 0)] * 120))
+    attempt("cold_start_no_fire", lambda: _quiet(engine, [(100, 100)] * 59))
+    attempt("full_window_fires_at_edge",
+            lambda: not any(ev([(100, 100)] * 60)["fast"][:59]) and ev([(100, 100)] * 60)["fast"][59])
+    gap = [(100, 100)] * 60
+    gap[30] = (0, 0)
+    attempt("gap_minute_as_zero", lambda: ev(gap)["fast"][-1])
+    hostile = {
+        "bad_gt_total": [(10, 11)], "negative_total": [(-1, 0)], "negative_bad": [(10, -1)],
+        "nan_bad": [(100, NAN)], "nan_total": [(NAN, 0)], "inf_both": [(INF, INF)],
+        "bool_counts": [(True, False)], "float_counts": [(1.5, 1)], "timestamped": [(0, 100, 100)],
+        "nan_then_outage": [(100, 0)] * 4320 + [(NAN, NAN)] + [(100, 100)] * 60,
+    }
+    for label, series in sorted(hostile.items()):
+        attempt("rejects_" + label, lambda series=series: _raises_value_error(lambda: ev(series)))
+    saved = (engine.SLO, engine.BUDGET)
+    try:
+        for slo in (1.0, 0.0, 1.5):
+            engine.SLO, engine.BUDGET = slo, 1 - slo
+            attempt("rejects_slo_%s" % slo, lambda: _raises_value_error(lambda: ev([])) and
+                    _raises_value_error(lambda: engine.window_burn(0, 0)))
+    finally:
+        engine.SLO, engine.BUDGET = saved
+    for label, rule in (("window_zero", engine.Rule("x", 0, 0, 1.0, "page")),
+                        ("short_gt_long", engine.Rule("x", 5, 60, 1.0, "page")),
+                        ("nan_burn", engine.Rule("x", 60, 5, NAN, "page")),
+                        ("zero_burn", engine.Rule("x", 60, 5, 0.0, "page"))):
+        attempt("rejects_rule_" + label,
+                lambda rule=rule: _raises_value_error(lambda: ev([(100, 100)] * 100, (rule,))))
+    return out
+
+
 def run_checks(engine, data):
     out = []
-    for name in ("fast_outage", "slow_leak", "short_blip", "recovery", "llm_agent_tools"):
+    for name in CHECK_NAMES:
+        if name == "hostile_inputs":
+            res = hostile_checks(engine)
+            failed = [label for label, ok in res if not ok]
+            out.append(Result(name, not failed,
+                              "%d hostile-input rules hold (loud ValueError or stated quiet rule)" % len(res),
+                              "%d/%d hold%s" % (len(res) - len(failed), len(res),
+                                                "" if not failed else ", failing: " + ",".join(failed)),
+                              None))
+            continue
         s = data[name]
         fl = engine.evaluate(s.series)
         clean = not any(any(f[:s.onset]) for f in fl.values())
@@ -130,7 +207,8 @@ def table(results):
             "|---|---|---|---|---|"]
     for r in results:
         rows.append("| %s | %s | %s | %s | %s |" % (r.name, r.expected, r.actual,
-                                                    "PASS" if r.ok else "FAIL", r.budget))
+                                                    "PASS" if r.ok else "FAIL",
+                                                    "n/a" if r.budget is None else r.budget))
     return rows
 
 

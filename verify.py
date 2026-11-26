@@ -13,7 +13,7 @@ import evaluate  # noqa: E402
 import mutants  # noqa: E402
 import scenarios  # noqa: E402
 
-TOTAL = 7
+TOTAL = 8
 
 
 def main():

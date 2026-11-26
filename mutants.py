@@ -19,6 +19,16 @@ MUTANTS = [
      "short_blip"),
     ("slow_burn_10", 'Rule("slow", 4320, 360, 1.0, "ticket")',
      'Rule("slow", 4320, 360, 10.0, "ticket")', "slow_leak"),
+    ("no_warmup_check", "i >= rule.long - 1 and ", "", "hostile_inputs"),
+    ("swap_burn_constants",
+     'Rule("fast", 60, 5, 14.4, "page"),\n    Rule("medium", 360, 30, 6.0, "page"),',
+     'Rule("fast", 60, 5, 6.0, "page"),\n    Rule("medium", 360, 30, 14.4, "page"),', "short_blip"),
+    ("slow_action_page", 'Rule("slow", 4320, 360, 1.0, "ticket")',
+     'Rule("slow", 4320, 360, 1.0, "page")', "slow_leak"),
+    ("swap_window_pair", 'Rule("fast", 60, 5, 14.4, "page")', 'Rule("fast", 5, 60, 14.4, "page")',
+     "hostile_inputs"),
+    ("int_check_off", "if type(v) is not int:", "if False:", "hostile_inputs"),
+    ("budget_check_off", "if not 0 < BUDGET < 1:", "if False:", "hostile_inputs"),
 ]
 
 MutantResult = namedtuple("MutantResult", "name killed failing expected")
@@ -39,8 +49,8 @@ def _failing(path, name, data):
     try:
         mod = evaluate.load_module(path, name)
         return [r.name for r in evaluate.run_checks(mod, data) if not r.ok]
-    except Exception as exc:  # a broken mutant counts as a failure of every scenario
-        return ["error:%s" % type(exc).__name__]
+    except Exception as exc:  # a mutant the engine rejects loudly counts as a failure of every check
+        return list(evaluate.CHECK_NAMES) + ["error:%s" % type(exc).__name__]
 
 
 def _write(directory, src):

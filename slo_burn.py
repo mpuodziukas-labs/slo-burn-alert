@@ -1,6 +1,11 @@
 """Multi-window, multi-burn-rate alert rules for a 99.9 percent, 30-day SLO.
 
 A series is a list of (total, bad) request counts, one entry per minute.
+
+Input rules: counts are plain ints with 0 <= bad <= total, else ValueError. List order is
+the time axis; there are no timestamps, so a missing minute must be supplied as (0, 0). A
+window with zero traffic has burn 0.0, so a total loss of traffic never fires. The SLO must
+leave a budget (0 < budget < 1) and rule windows must satisfy 1 <= short <= long.
 """
 from collections import namedtuple
 
@@ -16,10 +21,32 @@ RULES = (
 )
 
 
-def window_burn(bad, total):
-    """Burn rate of a window: error rate divided by the error budget fraction."""
+def _check_budget():
+    """SLO must leave a budget: 0 < BUDGET < 1. A 100 percent or 0 percent SLO has no burn rate."""
+    if not 0 < BUDGET < 1:
+        raise ValueError("SLO must be strictly between 0 and 1, got budget fraction %r" % (BUDGET,))
+
+
+def _check_counts(bad, total):
+    """Counts are plain integers (not bool, float, NaN or inf) with 0 <= bad <= total."""
+    for v in (bad, total):
+        if type(v) is not int:
+            raise ValueError("counts must be int, got %r" % (v,))
     if bad < 0 or total < 0 or bad > total:
         raise ValueError("need 0 <= bad <= total, got bad=%r total=%r" % (bad, total))
+
+
+def _check_rule(rule):
+    ok = (type(rule.long) is int and type(rule.short) is int and 1 <= rule.short <= rule.long
+          and isinstance(rule.burn, (int, float)) and 0 < rule.burn < float("inf"))
+    if not ok:
+        raise ValueError("bad rule %r: need int windows 1 <= short <= long and 0 < burn < inf" % (rule,))
+
+
+def window_burn(bad, total):
+    """Burn rate of a window: error rate divided by the error budget fraction."""
+    _check_budget()
+    _check_counts(bad, total)
     if total == 0:
         return 0.0
     return (bad / total) / BUDGET
@@ -27,11 +54,13 @@ def window_burn(bad, total):
 
 def burn_series(series, window):
     """Burn rate of the trailing window at every minute (shorter windows near the start)."""
+    _check_budget()
+    if type(window) is not int or window < 1:
+        raise ValueError("window must be an int >= 1, got %r" % (window,))
     totals = [0]
     bads = [0]
     for total, bad in series:
-        if bad < 0 or total < 0 or bad > total:
-            raise ValueError("need 0 <= bad <= total, got bad=%r total=%r" % (bad, total))
+        _check_counts(bad, total)
         totals.append(totals[-1] + total)
         bads.append(bads[-1] + bad)
     out = []
@@ -48,6 +77,9 @@ def evaluate(series, rules=None):
     window burn rates are both at or above the rule constant.
     """
     rules = RULES if rules is None else rules
+    _check_budget()
+    for rule in rules:
+        _check_rule(rule)
     out = {}
     for rule in rules:
         long_b = burn_series(series, rule.long)
