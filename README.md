@@ -1,0 +1,86 @@
+Proves: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery, and a mutation check shows that each rule detail matters.
+
+# slo-burn-alert
+
+Error-budget burn-rate alerting in standard-library Python 3. The rule set follows the pattern in the Google SRE Workbook chapter "Alerting on SLOs".
+
+## Honesty Statement
+
+The scenario data is synthetic: it is generated from a fixed seed inside this repository and nothing is measured from a real service. A pass shows the rules behave as specified on these series, not that they suit any particular service.
+
+## Quickstart
+
+```
+python3 -I verify.py
+python3 tests/test_spec.py
+```
+
+`verify.py` runs the five scenarios, a generator determinism check and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.9 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
+
+## Rules
+
+| Rule | Long window | Short window | Burn | Action |
+|---|---|---|---|---|
+| fast | 1h | 5m | 14.4 | page |
+| medium | 6h | 30m | 6 | page |
+| slow | 3d | 6h | 1 | ticket |
+
+A rule fires at a minute when both of its windows have a burn rate at or above the constant and the long window is fully populated.
+
+## Burn-rate math
+
+```
+error budget fraction  = 1 - 0.999 = 0.001
+burn rate of a window  = (bad / total) / 0.001
+burn 1                 = the budget lasts exactly 30 days
+burn 14.4 for 1 hour   = 14.4 / 720 hours = 2% of the 30-day budget
+burn 6 for 6 hours     = 6 x 6 / 720 = 5% of the budget
+burn 1 for 3 days      = 3 / 30 = 10% of the budget
+```
+
+Budget consumed in the table is the bad events from onset to the end of the incident, divided by 0.001 x 4,320,000 nominal events in 30 days (4,320 events).
+
+## Scenarios
+
+| Scenario | Expected | Actual | Result | Budget consumed |
+|---|---|---|---|---|
+| fast_outage | fast page within 5 min of onset | fast page at +1 min | PASS | 35.8% |
+| slow_leak | ticket within 1440 min, 0 page minutes | ticket at +1216 min, 0 page minutes | PASS | 30.4% |
+| short_blip | 0 alert minutes, 5m burn peak >= 14.4, 1h burn peak < 14.4 | 0 alert minutes, 5m peak 147.3, 1h peak 13.2 | PASS | 1.8% |
+| recovery | fast page clears within 6 min of outage end while 1h burn >= 14.4, no page at end | cleared +4 min after end, 1h burn then 249.3, pages at end 0 | PASS | 34.9% |
+| llm_agent_tools | medium page within 330 min, 0 fast page minutes | medium page at +321 min, 0 fast page minutes | PASS | 7.7% |
+
+- fast_outage: 30 minutes at 50 percent errors after 3 days of baseline.
+- slow_leak: 3 days at 0.3 percent errors (burn 3), below the page constants.
+- short_blip: 3 minutes at 20 percent errors. The 5m window alone would alert; the 1h window stays below 14.4, so the pair does not fire.
+- recovery: the outage ends and the fast page clears 4 minutes later because the 5m window empties, while the 1h window is still at burn 249.
+- llm_agent_tools: an agent makes tool calls (search, code_exec, http_fetch); a failed call is a bad event. One tool fails 2.6 percent of the time for 8 hours, which is about burn 8 overall: the medium pair pages and the fast pair stays quiet.
+
+## Results
+
+```
+PASS fast_outage: expected fast page within 5 min of onset; actual fast page at +1 min; budget consumed 35.8%
+PASS slow_leak: expected ticket within 1440 min, 0 page minutes; actual ticket at +1216 min, 0 page minutes; budget consumed 30.4%
+PASS short_blip: expected 0 alert minutes, 5m burn peak >= 14.4, 1h burn peak < 14.4; actual 0 alert minutes, 5m peak 147.3, 1h peak 13.2; budget consumed 1.8%
+PASS recovery: expected fast page clears within 6 min of outage end while 1h burn >= 14.4, no page at end; actual cleared +4 min after end, 1h burn then 249.3, pages at end 0; budget consumed 34.9%
+PASS llm_agent_tools: expected medium page within 330 min, 0 fast page minutes; actual medium page at +321 min, 0 fast page minutes; budget consumed 7.7%
+PASS generator_determinism: expected same seed identical, other seed differs; actual same seed identical=True, other seed differs=True
+control copy: passes all scenarios
+mutant long_window_only: KILLED (must fail recovery; failed recovery)
+mutant short_window_only: KILLED (must fail short_blip; failed slow_leak,short_blip,llm_agent_tools)
+mutant fast_burn_144: KILLED (must fail fast_outage; failed fast_outage)
+mutant fast_burn_1_44: KILLED (must fail short_blip; failed slow_leak,short_blip,llm_agent_tools)
+mutant slow_burn_10: KILLED (must fail slow_leak; failed slow_leak)
+mutants killed 5/5
+VERIFY 7/7
+```
+
+A test fails when this block or the scenario table differs from the program output.
+
+## Limitations
+
+- The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
+- The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed.
+- The mutation check covers five edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10. Other edits are not checked.
+- The short blip is suppressed by the long window. The short window is what clears an alert after recovery, and the recovery scenario is the one that tests it.
+- Window lengths are in minutes and the SLO window is fixed at 30 days. There is no notification routing, ticket creation or metrics backend.
