@@ -27,6 +27,9 @@ jobs:
         # Standard library only, nothing to install.
         run: python3 tests/test_spec.py
 
+      - name: Run boundary tests
+        run: python3 tests/test_qa_boundary.py
+
       - name: Run verify
         # Exits 1 if any check or mutant misses.
         run: python3 -I verify.py

@@ -13,14 +13,18 @@ import evaluate  # noqa: E402
 import mutants  # noqa: E402
 import scenarios  # noqa: E402
 
-TOTAL = 8
+TOTAL = 9
 
 
-def main():
+def main(argv=None):
+    if argv:
+        print("usage: verify.py (takes no arguments)")
+        return 2
     data = scenarios.generate(scenarios.SEED)
     path = os.environ.get("SLO_ENGINE") or os.path.join(HERE, "slo_burn.py")
     results = evaluate.run_checks(evaluate.load_module(path), data)
     results.append(evaluate.determinism_check())
+    results.append(evaluate.qa_check(path))
     for r in results:
         print(evaluate.format_line(r))
     passed = sum(1 for r in results if r.ok)
@@ -42,4 +46,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

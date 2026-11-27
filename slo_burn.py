@@ -10,7 +10,7 @@ leave a budget (0 < budget < 1) and rule windows must satisfy 1 <= short <= long
 from collections import namedtuple
 
 SLO = 0.999
-BUDGET = 1 - SLO
+BUDGET = round(1 - SLO, 12)
 
 Rule = namedtuple("Rule", "name long short burn action")
 
@@ -38,7 +38,7 @@ def _check_counts(bad, total):
 
 def _check_rule(rule):
     ok = (type(rule.long) is int and type(rule.short) is int and 1 <= rule.short <= rule.long
-          and isinstance(rule.burn, (int, float)) and 0 < rule.burn < float("inf"))
+          and type(rule.burn) in (int, float) and 0 < rule.burn < float("inf"))
     if not ok:
         raise ValueError("bad rule %r: need int windows 1 <= short <= long and 0 < burn < inf" % (rule,))
 
@@ -49,7 +49,7 @@ def window_burn(bad, total):
     _check_counts(bad, total)
     if total == 0:
         return 0.0
-    return (bad / total) / BUDGET
+    return bad / (total * BUDGET)
 
 
 def burn_series(series, window):
@@ -57,9 +57,18 @@ def burn_series(series, window):
     _check_budget()
     if type(window) is not int or window < 1:
         raise ValueError("window must be an int >= 1, got %r" % (window,))
+    if series is None or isinstance(series, dict):
+        raise ValueError("series must be a sequence of (total, bad) pairs, got %r" % (series,))
+    try:
+        series = list(series)
+    except TypeError:
+        raise ValueError("series must be a sequence of (total, bad) pairs, got %r" % (series,))
     totals = [0]
     bads = [0]
-    for total, bad in series:
+    for pair in series:
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            raise ValueError("each series element must be a (total, bad) pair, got %r" % (pair,))
+        total, bad = pair
         _check_counts(bad, total)
         totals.append(totals[-1] + total)
         bads.append(bads[-1] + bad)
@@ -80,6 +89,9 @@ def evaluate(series, rules=None):
     _check_budget()
     for rule in rules:
         _check_rule(rule)
+    names = [rule.name for rule in rules]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate rule names: %r" % (names,))
     out = {}
     for rule in rules:
         long_b = burn_series(series, rule.long)

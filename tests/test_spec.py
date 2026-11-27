@@ -108,7 +108,7 @@ class TestVerify(unittest.TestCase):
     def test_R9_verify_green(self):
         rc, out = verify_once()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 8/8")
+        self.assertEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 9/9")
 
     def test_R9_verify_exits_1_on_miss(self):
         d = os.path.join(ROOT, ".tmp", "miss")
@@ -121,7 +121,7 @@ class TestVerify(unittest.TestCase):
             f.write(bad)
         rc, out = run_verify({"SLO_ENGINE": path})
         self.assertEqual(rc, 1, out)
-        self.assertNotEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 8/8")
+        self.assertNotEqual(out.rstrip("\n").splitlines()[-1], "VERIFY 9/9")
 
 
 class TestMutants(unittest.TestCase):
@@ -133,8 +133,8 @@ class TestMutants(unittest.TestCase):
     def test_R10_control_passes(self):
         self.assertTrue(self.report.control_ok)
 
-    def test_R10_eleven_mutants_all_killed_by_named_scenario(self):
-        self.assertEqual(len(self.report.mutants), 11)
+    def test_R10_fifteen_mutants_all_killed_by_named_scenario(self):
+        self.assertEqual(len(self.report.mutants), 15)
         for m in self.report.mutants:
             self.assertTrue(m.killed, (m.name, m.failing))
             self.assertIn(m.expected, m.failing, m.name)

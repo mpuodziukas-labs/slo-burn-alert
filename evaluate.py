@@ -4,6 +4,8 @@ Run: /usr/bin/python3 -I evaluate.py [--table]
 """
 import importlib.util
 import os
+import re
+import subprocess
 import sys
 from collections import namedtuple
 
@@ -196,6 +198,23 @@ def determinism_check():
                   "same seed identical=%s, other seed differs=%s" % (same, differs), None)
 
 
+QA_TESTS = os.path.join(HERE, "tests", "test_qa_boundary.py")
+
+
+def qa_check(engine_path):
+    """Run the boundary tests against the engine file at engine_path."""
+    env = dict(os.environ)
+    env["SLO_ENGINE"] = engine_path
+    p = subprocess.run([sys.executable, "-I", QA_TESTS], capture_output=True, text=True,
+                       timeout=300, env=env, cwd=HERE)
+    m = re.search(r"^Ran (\d+) tests?", p.stderr, re.M)
+    ran = int(m.group(1)) if m else 0
+    ok = p.returncode == 0 and ran > 0
+    return Result("qa_boundary", ok, "every boundary test passes",
+                  "%d/%d pass" % (ran, ran) if ok else "failing (exit %d, %d ran)" % (p.returncode, ran),
+                  None)
+
+
 def format_line(r):
     tail = "" if r.budget is None else "; budget consumed %s" % r.budget
     return "%s %s: expected %s; actual %s%s" % ("PASS" if r.ok else "FAIL", r.name,
@@ -213,6 +232,9 @@ def table(results):
 
 
 def main(argv):
+    if argv not in ([], ["--table"]):
+        print("usage: evaluate.py [--table]")
+        return 2
     data = scenarios.generate(scenarios.SEED)
     path = os.environ.get("SLO_ENGINE") or os.path.join(HERE, "slo_burn.py")
     results = run_checks(load_module(path), data)

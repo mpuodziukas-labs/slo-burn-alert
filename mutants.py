@@ -29,6 +29,13 @@ MUTANTS = [
      "hostile_inputs"),
     ("int_check_off", "if type(v) is not int:", "if False:", "hostile_inputs"),
     ("budget_check_off", "if not 0 < BUDGET < 1:", "if False:", "hostile_inputs"),
+    ("strict_greater_than", "long_b[i] >= rule.burn and short_b[i] >= rule.burn",
+     "long_b[i] > rule.burn and short_b[i] > rule.burn", "qa_boundary"),
+    ("window_off_by_one", "lo = max(0, i + 1 - window)", "lo = max(0, i - window)", "qa_boundary"),
+    ("fast_action_ticket", 'Rule("fast", 60, 5, 14.4, "page")', 'Rule("fast", 60, 5, 14.4, "ticket")',
+     "qa_boundary"),
+    ("medium_action_ticket", 'Rule("medium", 360, 30, 6.0, "page")',
+     'Rule("medium", 360, 30, 6.0, "ticket")', "qa_boundary"),
 ]
 
 MutantResult = namedtuple("MutantResult", "name killed failing expected")
@@ -46,11 +53,12 @@ def apply_edit(src, old, new):
 
 
 def _failing(path, name, data):
+    qa = [] if evaluate.qa_check(path).ok else ["qa_boundary"]
     try:
         mod = evaluate.load_module(path, name)
-        return [r.name for r in evaluate.run_checks(mod, data) if not r.ok]
+        return [r.name for r in evaluate.run_checks(mod, data) if not r.ok] + qa
     except Exception as exc:  # a mutant the engine rejects loudly counts as a failure of every check
-        return list(evaluate.CHECK_NAMES) + ["error:%s" % type(exc).__name__]
+        return list(evaluate.CHECK_NAMES) + qa + ["error:%s" % type(exc).__name__]
 
 
 def _write(directory, src):
