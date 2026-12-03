@@ -16,7 +16,7 @@ python3 tests/test_spec.py
 python3 tests/test_qa_boundary.py
 ```
 
-`verify.py` runs the five scenarios, a hostile-input check, a generator determinism check, the boundary tests and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.9 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
+`verify.py` runs the five scenarios, a hostile-input check, a generator determinism check, the boundary tests and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.10 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
 
 ## Rules
 
