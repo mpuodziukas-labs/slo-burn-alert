@@ -1,14 +1,10 @@
 # slo-burn-alert
 
-Proves: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery, and a mutation check shows that each rule detail matters.
+Measures: a reference implementation of the multiwindow, multi-burn-rate alert rules from the Google SRE Workbook chapter "Alerting on SLOs", for a 99.9 percent, 30-day SLO, run on 5 constructed scenarios. It pages on a fast outage, tickets a slow leak, stays silent on a short blip and clears after recovery, and a mutation check of 15 edits notices each one.
 
-Error-budget burn-rate alerting in standard-library Python 3. The rule set follows the pattern in the Google SRE Workbook chapter "Alerting on SLOs".
+Written in standard-library Python 3.
 
-## Honesty Statement
-
-The scenario data is synthetic: it is generated from a fixed seed inside this repository and nothing is measured from a real service. A pass shows the rules behave as specified on these series, not that they suit any particular service.
-
-## Quickstart
+## Running the scenarios
 
 ```
 python3 -I verify.py
@@ -17,6 +13,8 @@ python3 tests/test_qa_boundary.py
 ```
 
 `verify.py` runs the five scenarios, a hostile-input check, a generator determinism check, the boundary tests and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.10 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
+
+The requirements are in `SPEC.md`; `python3 tools/spec_trace.py --table` prints the test that covers each one.
 
 ## Rules
 
@@ -91,7 +89,9 @@ VERIFY 9/9
 
 A test fails when this block or the scenario table differs from the program output.
 
-## Limitations
+## Limits
+
+The scenario data is synthetic: it is generated from a fixed seed inside this repository and nothing is measured from a real service. A pass shows the rules behave as specified on these series, not that they suit any particular service.
 
 - The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
 - The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min), short_blip 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
