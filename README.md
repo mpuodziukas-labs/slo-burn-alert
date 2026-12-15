@@ -1,6 +1,6 @@
 # slo-burn-alert
 
-Proves: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery, and a mutation check shows that each rule detail matters.
+Shows: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery, and a mutation check shows that each rule detail matters.
 
 Error-budget burn-rate alerting in standard-library Python 3. The rule set follows the pattern in the Google SRE Workbook chapter "Alerting on SLOs".
 
