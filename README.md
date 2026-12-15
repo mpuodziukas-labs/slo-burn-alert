@@ -8,6 +8,10 @@ Error-budget burn-rate alerting in standard-library Python 3. The rule set follo
 
 The scenario data is synthetic: it is generated from a fixed seed inside this repository and nothing is measured from a real service. A pass shows the rules behave as specified on these series, not that they suit any particular service.
 
+## Selftest
+
+`make selftest` runs the planted-bug check: each planted bug must make the tests fail.
+
 ## Quickstart
 
 ```

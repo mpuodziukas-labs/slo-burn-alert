@@ -9,6 +9,7 @@
 | 2026-12-03 | ci: test matrix 3.10 and 3.12; the hosted runner image no longer ships 3.9 |
 ## Unreleased
 
+- docs: quickstart and selftest entry point
 - build: Makefile with test, mutants and regen targets; SPEC check column
 - docs: plain wording in README (2026-12-14)
 

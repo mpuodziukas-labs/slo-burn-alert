@@ -11,3 +11,6 @@ mutants:
 
 regen:
 	/usr/bin/python3 -I regen.py
+
+.PHONY: selftest
+selftest: mutants  ## planted-bug run: every planted bug must be caught
