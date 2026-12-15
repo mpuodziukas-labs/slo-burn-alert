@@ -10,11 +10,11 @@ Audience: reviewers who want a runnable check of the published alerting pattern,
 - Burn rate of a window = (bad / total) / 0.001.
 - A rule fires at minute t when the long window AND the short window both have burn >= the rule constant, and the long window is fully populated.
 
-| Rule | Long | Short | Burn | Action |
-|------|------|-------|------|--------|
-| fast | 1h | 5m | 14.4 | page |
-| medium | 6h | 30m | 6 | page |
-| slow | 3d | 6h | 1 | ticket |
+| Rule | Long | Short | Burn | Action | Check |
+|------|------|-------|------|--------|-------|
+| fast | 1h | 5m | 14.4 | page | `make test` |
+| medium | 6h | 30m | 6 | page | `make test` |
+| slow | 3d | 6h | 1 | ticket | `make test` |
 
 ## Requirements (each is pass or fail)
 

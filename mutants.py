@@ -8,6 +8,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import evaluate  # noqa: E402
+import scenarios  # noqa: E402
 
 # name, exact text to replace, replacement, scenario that must fail
 MUTANTS = [
@@ -83,3 +84,20 @@ def run(data, tmpdir, src_path):
         failing = _failing(path, "m_" + name, data)
         results.append(MutantResult(name, expected in failing, failing, expected))
     return Report(not control_failing, control_failing, results)
+
+
+def main():
+    # prevents: a mutation check that exits 0 while a mutant survives
+    data = scenarios.generate(scenarios.SEED)
+    path = os.path.join(HERE, "slo_burn.py")
+    report = run(data, os.path.join(HERE, ".tmp", "mutants"), path)
+    killed = sum(1 for m in report.mutants if m.killed)
+    for m in report.mutants:
+        print("mutant %s: %s" % (m.name, "KILLED" if m.killed else "SURVIVED"))
+    print("control copy: %s" % ("passes all scenarios" if report.control_ok else "FAILS"))
+    print("mutants %d/%d caught" % (killed, len(report.mutants)))
+    return 0 if report.control_ok and killed == len(report.mutants) and report.mutants else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

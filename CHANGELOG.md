@@ -8,6 +8,8 @@
 | 2026-11-25 | chore: ignore local lock directory |
 | 2026-12-03 | ci: test matrix 3.10 and 3.12; the hosted runner image no longer ships 3.9 |
 ## Unreleased
+
+- build: Makefile with test, mutants and regen targets; SPEC check column
 - docs: plain wording in README (2026-12-14)
 
 ## 2026-11-26 | SHA: 260935ad | fix: rule fires at exact threshold, 15 mutants, input checks
