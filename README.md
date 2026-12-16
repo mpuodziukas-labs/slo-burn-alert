@@ -97,7 +97,7 @@ VERIFY 9/9
 
 A test fails when this block or the scenario table differs from the program output.
 
-## Limits
+## Limitations
 
 - The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
 - The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min), short_blip 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
