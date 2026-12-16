@@ -99,8 +99,6 @@ A test fails when this block or the scenario table differs from the program outp
 
 ## Limits
 
-The scenario data is synthetic: it is generated from a fixed seed inside this repository and nothing is measured from a real service. A pass shows the rules behave as specified on these series, not that they suit any particular service.
-
 - The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
 - The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min), short_blip 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
 - The mutation check covers fifteen edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10, no warm-up check, swapped burn constants, slow rule as a page, swapped window pair, integer check off, budget check off, strict greater than in place of at or above, trailing window off by one, fast rule as a ticket, medium rule as a ticket. The last four are caught by the boundary tests. Other edits are not checked. The swapped window pair is rejected by the rule check at load; with that check removed it is still caught by the cold-start rule.
