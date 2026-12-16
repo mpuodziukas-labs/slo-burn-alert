@@ -1,6 +1,28 @@
 # slo-burn-alert
 
-Shows: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery, and a mutation check shows that each rule detail matters. It is a reference implementation of the multiwindow, multi-burn-rate alert rules from the Google SRE Workbook chapter "Alerting on SLOs", run on 5 constructed scenarios, and the mutation check covers 15 edits.
+Shows: multi-window, multi-burn-rate rules for a 99.9 percent, 30-day SLO. They page on a fast outage, ticket a slow leak, stay silent on a short blip and clear after recovery. A mutation check shows that each rule detail matters. It is a reference implementation of the multiwindow, multi-burn-rate alert rules from the Google SRE Workbook chapter "Alerting on SLOs". It runs on 5 constructed scenarios, and the mutation check covers 15 edits.
+
+<!-- if-then:begin sha=58883671 -->
+Pages on fast and medium budget burn, tickets slow burn, stays quiet on a short blip.
+
+| if | then | expect |
+|---|---|---|
+| you want to see seven scenario checks pass; no exit 1 demo exists, so this is the evaluator with exit 0 | run `python3 evaluate.py` | exit 0, last lines below |
+
+```text
+PASS recovery: expected fast page clears within 6 min of outage end while 1h burn >= 14.4, no page at end; actual cleared +4 min after end, 1h burn then 249.3, pages at end 0; budget consumed 34.9%
+PASS llm_agent_tools: expected medium page within 330 min, 0 fast page minutes; actual medium page at +321 min, 0 fast page minutes; budget consumed 7.7%
+PASS hostile_inputs: expected 23 hostile-input rules hold (loud ValueError or stated quiet rule); actual 23/23 hold
+PASS generator_determinism: expected same seed identical, other seed differs; actual same seed identical=True, other seed differs=True
+checks 7/7
+```
+
+| caught | limit |
+|---|---|
+| fast_outage PASS; slow_leak PASS; short_blip PASS; recovery PASS; llm_agent_tools PASS; hostile_inputs 23/23; generator_determinism PASS; checks 7/7 | Assumes constant traffic of about 100 events per minute with no daily cycle; bounds depend on the seed. |
+
+Exit 0 means these checks passed on this repo's own cases. It does not grade any other result.
+<!-- if-then:end -->
 
 Written in standard-library Python 3.
 
@@ -20,7 +42,7 @@ python3 tests/test_spec.py
 python3 tests/test_qa_boundary.py
 ```
 
-`verify.py` runs the five scenarios, a hostile-input check, a generator determinism check, the boundary tests and the mutation check, prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.10 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
+`verify.py` runs the five scenarios, a hostile-input check, a generator determinism check, the boundary tests and the mutation check. It prints one line each, ends with `VERIFY N/N` and exits 1 on any miss. It needs Python 3.10 or newer and no network. Mutant copies of the engine are written to `.tmp/` (gitignored).
 
 The requirements are in `SPEC.md`; `python3 tools/spec_trace.py --table` prints the test that covers each one.
 
@@ -32,7 +54,7 @@ The requirements are in `SPEC.md`; `python3 tools/spec_trace.py --table` prints 
 | medium | 6h | 30m | 6 | page |
 | slow | 3d | 6h | 1 | ticket |
 
-A rule fires at a minute when both of its windows have a burn rate at or above the constant and the long window is fully populated.
+A rule fires at a minute when both of its windows have a burn rate at or above the constant. The long window must also be fully populated.
 
 ## Burn-rate math
 
@@ -45,7 +67,7 @@ burn 6 for 6 hours     = 6 x 6 / 720 = 5% of the budget
 burn 1 for 3 days      = 3 / 30 = 10% of the budget
 ```
 
-Budget consumed in the table is the bad events from onset to the end of the incident, divided by 0.001 x 4,320,000 nominal events in 30 days (4,320 events).
+Budget consumed in the table is the bad events from onset to the end of the incident, divided by 4,320 events. That is 0.001 x 4,320,000 nominal events in 30 days.
 
 ## Scenarios
 
@@ -61,8 +83,8 @@ Budget consumed in the table is the bad events from onset to the end of the inci
 - fast_outage: 30 minutes at 50 percent errors after 3 days of baseline.
 - slow_leak: 3 days at 0.3 percent errors (burn 3), below the page constants.
 - short_blip: 3 minutes at 20 percent errors. The 5m window alone would alert; the 1h window stays below 14.4, so the pair does not fire.
-- recovery: the outage ends and the fast page clears 4 minutes later because the 5m window empties, while the 1h window is still at burn 249.
-- llm_agent_tools: an agent makes tool calls (search, code_exec, http_fetch); a failed call is a bad event. One tool fails 2.6 percent of the time for 8 hours, which is about burn 8 overall: the medium pair pages and the fast pair stays quiet.
+- recovery: the outage ends and the fast page clears 4 minutes later because the 5m window empties. The 1h window is still at burn 249.
+- llm_agent_tools: an agent makes tool calls (search, code_exec, http_fetch); a failed call is a bad event. One tool fails 2.6 percent of the time for 8 hours, which is about burn 8 overall. The medium pair pages and the fast pair stays quiet.
 
 ## Results
 
@@ -100,8 +122,8 @@ A test fails when this block or the scenario table differs from the program outp
 ## Limitations
 
 - The series have constant traffic (about 100 events per minute) and no daily cycle, so low-traffic noise is not tested.
-- The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330) and the short_blip 1h peak is 13.2 against 14.4; both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min), short_blip 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
-- The mutation check covers fifteen edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10, no warm-up check, swapped burn constants, slow rule as a page, swapped window pair, integer check off, budget check off, strict greater than in place of at or above, trailing window off by one, fast rule as a ticket, medium rule as a ticket. The last four are caught by the boundary tests. Other edits are not checked. The swapped window pair is rejected by the rule check at load; with that check removed it is still caught by the cold-start rule.
-- Input rules: counts must be plain integers with 0 <= bad <= total, otherwise ValueError (NaN, infinity, booleans, floats, negatives, bad above total, timestamped tuples). The list order is the time axis and there are no timestamps, so a missing minute has to be supplied as (0, 0) and out-of-order samples cannot be detected. A window with zero traffic has burn 0, so a total loss of traffic never fires; this is a ratio rule and needs a separate absence alert. An SLO of 100 percent or 0 percent raises ValueError because there is no error budget to burn.
+- The detection bounds are set from the expected value plus margin. The llm_agent_tools bound has a 9 minute margin (321 against 330). The short_blip 1h peak is 13.2 against 14.4. Both depend on the seed. With 20 other seeds (shipped seed + 1 to + 20) every check passes: llm_agent_tools 20/20 (detection at +232 to +306 min). short_blip also passes 20/20 (1h peak 8.9 to 11.9). Over + 1 to + 100 both are 100/100, with the worst cases at +309 min and a 1h peak of 13.1. The shipped seed is slower and higher than all of them, so it is the tightest case, not a typical one. A seed far outside this range could still miss the 330 minute bound.
+- The mutation check covers fifteen edits: long window only, short window only, fast burn 144, fast burn 1.44, slow burn 10, no warm-up check. The rest are swapped burn constants, slow rule as a page, swapped window pair, integer check off, budget check off. The list also has strict greater than in place of at or above and trailing window off by one. It ends with fast rule as a ticket and medium rule as a ticket. The last four are caught by the boundary tests. Other edits are not checked. The swapped window pair is rejected by the rule check at load; with that check removed it is still caught by the cold-start rule.
+- Input rules: counts must be plain integers with 0 <= bad <= total, otherwise ValueError (NaN, infinity, booleans, floats, negatives, bad above total, timestamped tuples). The list order is the time axis and there are no timestamps. So a missing minute has to be supplied as (0, 0) and out-of-order samples cannot be detected. A window with zero traffic has burn 0, so a total loss of traffic never fires. This is a ratio rule and needs a separate absence alert. An SLO of 100 percent or 0 percent raises ValueError because there is no error budget to burn.
 - The short blip is suppressed by the long window. The short window is what clears an alert after recovery, and the recovery scenario is the one that tests it.
 - Window lengths are in minutes and the SLO window is fixed at 30 days. There is no notification routing, ticket creation or metrics backend.

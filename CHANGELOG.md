@@ -7,6 +7,10 @@
 | 2026-11-25 | docs: README title on line 1, Proves line on line 3 |
 | 2026-11-25 | chore: ignore local lock directory |
 | 2026-12-03 | ci: test matrix 3.10 and 3.12; the hosted runner image no longer ships 3.9 |
+## 2026-12-16
+
+- docs: first-screen if/then block, control map with OSCAL file, plainer README prose
+
 ## Unreleased
 
 - docs: quickstart and selftest entry point
